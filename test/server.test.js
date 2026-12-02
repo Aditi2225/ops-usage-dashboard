@@ -107,6 +107,46 @@ test('unknown datasets return 404 and uploads require POST', async () => {
   assert.equal((await get('/api/datasets')).status, 405);
 });
 
+test('service filter is case-insensitive and HEAD requests work', async () => {
+  const { status, body } = await get('/api/summary?services=SEARCH,%20Ledger%20');
+  assert.equal(status, 200);
+  assert.deepEqual(body.services.map((s) => s.service).sort(), ['ledger', 'search']);
+  const head = await fetch(`${base}/api/meta`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+});
+
+test('negative: more parameter edge cases', async () => {
+  const cases = [
+    ['/api/records?limit=501', 400], // over the page-size cap
+    ['/api/records?limit=abc', 400],
+    ['/api/records?offset=-1', 400],
+    ['/api/summary?to=2026-02-30', 400], // impossible date
+    ['/api/summary?from=20261001', 400], // wrong format
+  ];
+  for (const [path, expected] of cases) assert.equal((await get(path)).status, expected, path);
+
+  // A long search string is truncated, not rejected.
+  const long = await get(`/api/records?q=${'a'.repeat(5000)}`);
+  assert.equal(long.status, 200);
+  assert.equal(long.body.total, 0);
+
+  // A range with no data is an empty result, not an error.
+  const empty = await get('/api/summary?from=2026-10-30&to=2026-10-30&services=web-gateway');
+  assert.equal(empty.status, 200);
+  assert.equal(empty.body.services.length, 1);
+});
+
+test('negative: wrong methods and odd paths', async () => {
+  assert.equal((await fetch(`${base}/api/summary`, { method: 'POST' })).status, 405);
+  assert.equal((await fetch(`${base}/`, { method: 'DELETE' })).status, 405);
+  for (const path of ['/%2e%2e/package.json', '/..%5c..%5cpackage.json', '/public/../src/server.js', '/nope.html']) {
+    assert.equal((await get(path)).status, 404, path);
+  }
+  const page = await fetch(`${base}/`);
+  assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+});
+
 test('serves the page and refuses paths outside public/', async () => {
   const page = await get('/');
   assert.equal(page.status, 200);

@@ -161,6 +161,7 @@ async function loadDataset(id, { fromUrl = false } = {}) {
     return;
   }
   document.body.classList.remove('is-empty');
+  $('#empty-state').hidden = true;
   if (fromUrl) readFiltersFromUrl();
   else resetFilters();
   $('#search').value = state.q;
@@ -222,6 +223,7 @@ function hideError() { $('#error').hidden = true; }
 
 function showEmptyState() {
   document.body.classList.add('is-empty');
+  $('#empty-state').hidden = false;
   const reason = state.meta.dataQuality.find((i) => i.type === 'no-usable-rows');
   $('#empty-reason').textContent = reason ? `${reason.title}. ${reason.detail}` : 'This file has no rows yet.';
   $('#main').setAttribute('aria-busy', 'false');

@@ -8,14 +8,39 @@ The page an operations lead opens first thing in the morning. It covers 30 days 
 
 ## Run it
 
-Requires Node.js 18.17 or newer. There are no dependencies, so there's nothing to install.
+Requires Node.js 18.17 or newer. The app has no runtime dependencies, so `npm start` works straight after cloning.
 
 ```bash
 npm start          # http://localhost:3000  (PORT=4000 npm start to change)
-npm test           # 29 tests: data cleaning, metrics, API, uploads
+npm test           # 38 unit, API and start-up tests, no install needed
 ```
 
 To start with a different file: `DATA_FILE=path/to/usage.json npm start`. You can also upload files from the page (see below).
+
+## Tests
+
+There are two layers, and both include positive and negative cases.
+
+```bash
+npm test                                 # node:test, about 3 s
+npm install && npx playwright install chromium   # once, for the browser tests
+npm run test:e2e                         # Playwright, desktop and phone, about 3 min
+```
+
+| Suite | What it covers |
+|---|---|
+| `test/data.test.js` | Cleaning: renames, duplicates, conflicting rows, invalid values, unreadable rows, wrong field names, bad JSON, the real file's rough edges |
+| `test/metrics.test.js` | Weighted error rate, baseline/recent split, flags and onset date, noise on tiny error rates, short windows, the weekend regression |
+| `test/server.test.js` | Every endpoint and filter; uploads (201/413/415/422); unknown datasets (404); bad parameters (400); wrong methods (405); path traversal; security headers |
+| `test/startup.test.js` | Starting the real process: good start; a missing, non-JSON or wrong-shape data file; an empty file; port already in use |
+| `e2e/smoke.spec.js` | Desktop and phone: the page loads, the briefing, numbers and sections are right, no sideways scroll |
+| `e2e/dashboard.spec.js` | View chart, status pills, chart hover and keyboard reading (including the missing day), metric switch, table sorting, record search and paging, data notes, deep links, nonsense URL parameters |
+| `e2e/filters.spec.js` | 7 days, 14 days, All, Custom; "from" after "to"; out-of-range dates; too short for trends; service filter; no services; reset |
+| `e2e/upload.spec.js` | Valid, messy, wrapped and dragged-in files; reload; back to sample; six kinds of rejected file; non-JSON and over-5-MB files refused before upload; stale links; markup in file names; a server started with an unusable file |
+| `e2e/experience.spec.js` | Theme follows the OS, toggles and persists; all 14 guide steps with Back/Next/Esc/Leave; first-visit offer; shortcuts, and that they don't fire while typing; API failure and Retry, including the double-binding regression |
+| `e2e/responsive.spec.js` | Phone: the table becomes cards, charts use one column, header fits, guide stays on screen, no sideways scroll at 320–1920 px |
+
+Every browser test fails if the page logs an uncaught error. The suite caught one real bug during development: a server started with an unusable file showed a blank page instead of the "no usable data" screen.
 
 ## What's on the page
 

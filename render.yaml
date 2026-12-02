@@ -1,0 +1,13 @@
+# Render blueprint: one free web service that runs `npm start`.
+# The app has no runtime dependencies, so the build step installs nothing heavy.
+services:
+  - type: web
+    name: ops-usage-dashboard
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22

@@ -1,5 +1,9 @@
 # Service health dashboard
 
+**Live demo:** _link coming after deploy_ · **[Watch the 23-second demo video](docs/demo.mp4)**
+
+[![Demo video: the morning briefing shows "search needs attention"](docs/demo.jpg)](docs/demo.mp4)
+
 The page an operations lead opens first thing in the morning. It covers 30 days of daily usage for eight services and answers three questions in about ten seconds:
 
 1. **Is anything getting worse?** The "Needs attention" count and list flag a service when its recent latency, error rate or cost moves well away from its own normal, and say when the change started.

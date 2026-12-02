@@ -252,8 +252,9 @@ function toast({ type = 'success', title, text = '', action, timeout = 6000 }) {
 }
 
 // ---------- upload ----------
+let uploading = false;
 async function uploadFile(file) {
-  if (!file) return;
+  if (!file || uploading) return;
   if (!/\.json$/i.test(file.name) && file.type !== 'application/json') {
     toast({ type: 'error', title: 'That isn’t a JSON file', text: `${file.name} — choose a .json file.` });
     return;
@@ -262,6 +263,7 @@ async function uploadFile(file) {
     toast({ type: 'error', title: 'File is too large', text: `${file.name} is ${(file.size / 1048576).toFixed(1)} MB; the limit is 5 MB.` });
     return;
   }
+  uploading = true;
   const button = $('#upload-button');
   button.setAttribute('aria-busy', 'true');
   $('.label', button).textContent = 'Analysing…';
@@ -285,6 +287,7 @@ async function uploadFile(file) {
   } catch (err) {
     toast({ type: 'error', title: 'Upload failed', text: err.message });
   } finally {
+    uploading = false;
     button.removeAttribute('aria-busy');
     $('.label', button).textContent = 'Upload JSON';
     $('#file-input').value = '';
@@ -358,6 +361,13 @@ function bindControls() {
 
   $$('[data-preset]').forEach((btn) =>
     btn.addEventListener('click', () => {
+      if (btn.dataset.preset === 'custom') {
+        // Custom range: hand over to the date fields and open the picker where supported.
+        const from = $('#from');
+        from.focus();
+        try { from.showPicker?.(); } catch { /* not allowed or unsupported: focus is enough */ }
+        return;
+      }
       const { min, max } = state.meta.dateRange;
       state.to = max;
       if (btn.dataset.preset === 'all') state.from = min;
@@ -491,11 +501,18 @@ function syncControls() {
   const { min, max } = state.meta.dateRange;
   $('#from').value = state.from;
   $('#to').value = state.to;
-  const days = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 864e5) + 1;
+  const dayCount = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
+  const days = dayCount(state.from, state.to);
+  const span = dayCount(min, max);
+  const isPreset = (p) => state.to === max && (p === 'all' ? state.from === min : days === Number(p));
+  const matched = ['7', '14', 'all'].find(isPreset);
   $$('[data-preset]').forEach((b) => {
     const p = b.dataset.preset;
-    const on = state.to === max && (p === 'all' ? state.from === min : days === Number(p));
-    b.setAttribute('aria-pressed', String(on));
+    // A preset longer than the data would just equal "All", so it is disabled.
+    const tooLong = p !== 'all' && p !== 'custom' && Number(p) >= span;
+    b.disabled = tooLong;
+    b.title = tooLong ? `The data only covers ${span} day${span === 1 ? '' : 's'}` : '';
+    b.setAttribute('aria-pressed', String(p === 'custom' ? !matched : p === matched));
   });
   const selected = new Set(state.services);
   $$('#service-options input').forEach((i) => { i.checked = selected.has(i.value); });
@@ -966,7 +983,7 @@ const TOUR_STEPS = [
   { sel: '#health-strip', title: 'Service status', body: 'Every service, worst first. <strong>Critical</strong> and <strong>Watch</strong> are compared with each service’s own normal, not a fixed number. Select one to jump to its chart.' },
   { sel: '#kpis', title: 'Key numbers', body: 'Error rate, traffic, spend and cost efficiency for the selected period. The arrows compare the last 7 days with the 7 before; red means worse.' },
   { sel: '#insights', closest: '.card', title: 'Needs attention', body: 'Found automatically: a service is flagged when its last 7 days drift well away from all the days before. “View chart” shows the evidence.' },
-  { sel: '#filters', title: 'Filters', body: 'Choose a period (quick presets or exact dates) and which services to include. Everything on the page follows these, and the link in your address bar keeps them, so you can share a view.' },
+  { sel: '#filters', title: 'Filters', body: 'Choose a period (7 days, 14 days, all, or <strong>Custom</strong> for any From–To range) and which services to include. Everything on the page follows these, and the link in your address bar keeps them, so you can share a view.' },
   { sel: '#metric-switch', title: 'Pick a metric', body: 'Switch every chart between p95 latency, error rate, requests and cost. Shortcut: keys <strong>1</strong>–<strong>4</strong>.' },
   { sel: '#multiples .mini', title: 'Trend charts', body: 'One chart per service, each on its own scale from zero. <strong>Dashed line</strong>: that service’s normal. <strong>Shaded area</strong>: the last 7 days. Hover, or focus and use ← →, to read any day.' },
   { sel: '#service-table', closest: '.card', title: 'Service comparison', body: 'Totals side by side. Select a column heading to sort; cost per million requests shows which services are expensive for the work they do.' },
@@ -1106,9 +1123,22 @@ const tour = {
 };
 
 // ---------- boot ----------
-async function init() {
+// Event listeners are attached exactly once here. Retrying after an error
+// reloads data only (loadInitial); re-binding would make one click fire twice.
+function boot() {
   syncThemeButton();
   bindControls();
+  let frame;
+  new ResizeObserver(() => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => drawCharts(false));
+  }).observe($('#multiples'));
+  window.addEventListener('scroll', () => { tooltip().hidden = true; }, { passive: true });
+  loadInitial();
+}
+
+let guideOffered = false;
+async function loadInitial() {
   const urlDataset = new URLSearchParams(location.search).get('dataset');
   try {
     if (urlDataset && urlDataset !== SAMPLE) {
@@ -1125,19 +1155,13 @@ async function init() {
     }
   } catch (err) {
     $('#subtitle').textContent = 'Could not load data.';
-    showError(err.message, init);
+    showError(err.message, loadInitial);
     $('#main').setAttribute('aria-busy', 'false');
     return;
   }
 
-  let frame;
-  new ResizeObserver(() => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => drawCharts(false));
-  }).observe($('#multiples'));
-  window.addEventListener('scroll', () => { tooltip().hidden = true; }, { passive: true });
-
-  if (!store.get('guide-seen')) {
+  if (!store.get('guide-seen') && !guideOffered) {
+    guideOffered = true;
     setTimeout(() => {
       toast({
         type: 'info',
@@ -1150,4 +1174,4 @@ async function init() {
   }
 }
 
-init();
+boot();

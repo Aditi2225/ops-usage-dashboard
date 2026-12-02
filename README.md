@@ -22,7 +22,7 @@ To start with a different file: `DATA_FILE=path/to/usage.json npm start`. You ca
 | Section | What it's for |
 |---|---|
 | **Morning briefing** | A plain-English summary, e.g. *"search has been getting slower and failing more often since Oct 21 (p95 4.4× normal, errors 3.6× normal). The other 7 services are normal."* A ring shows how many services are healthy, and a status pill for each service jumps to its chart. |
-| **Filters** | Period presets (7 / 14 days / all), a from–to date range, and a multi-select service filter. Every number on the page follows them, and the URL keeps them, so a view can be shared. |
+| **Filters** | Period presets (7 days, 14 days, All) or **Custom** for any from–to range (presets longer than the data are disabled), and a multi-select service filter. Every number on the page follows them, and the URL keeps them, so a view can be shared. |
 | **Key numbers** | Error rate, requests per day, spend and cost per million requests, each with its change versus the previous 7 days. |
 | **Needs attention** | Flags found automatically, e.g. *search: p95 latency 4.4× vs baseline, 1,102 ms recently vs 253 ms before, rising since Oct 21*. "View chart" jumps to the evidence. |
 | **Daily trend by service** | One small chart per service (p95, error rate, requests or cost). The dashed line is the baseline median and the shaded band is the recent window. |

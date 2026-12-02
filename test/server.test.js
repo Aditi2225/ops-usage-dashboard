@@ -56,6 +56,57 @@ test('bad filters return 400 with a readable message', async () => {
   }
 });
 
+const upload = (body, headers = {}) =>
+  fetch(`${base}/api/datasets`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-File-Name': 'my%20usage.json', ...headers },
+    body,
+  }).then(async (res) => ({ status: res.status, body: await res.json() }));
+
+test('uploading a valid file creates a separate dataset', async () => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    date: `2026-09-${String(i + 1).padStart(2, '0')}`,
+    service: 'checkout',
+    region: 'eu-west-1',
+    requests: 1000,
+    errors: 2,
+    p95_ms: i < 13 ? 100 : 300,
+    cost_usd: 4,
+  }));
+  const { status, body } = await upload(JSON.stringify(rows));
+  assert.equal(status, 201);
+  assert.equal(body.name, 'my usage.json');
+  assert.equal(body.recordCount, 20);
+  assert.match(body.id, /^[0-9a-f-]{36}$/);
+
+  const meta = await get(`/api/meta?dataset=${body.id}`);
+  assert.deepEqual(meta.body.services.map((s) => s.name), ['checkout']);
+  const summary = await get(`/api/summary?dataset=${body.id}`);
+  assert.equal(summary.body.services[0].status, 'critical');
+  // The sample data is untouched.
+  assert.equal((await get('/api/meta')).body.services.length, 8);
+});
+
+test('bad uploads get a clear reason', async () => {
+  const wrong = await upload(JSON.stringify([{ day: '2026-10-01', name: 'x' }]));
+  assert.equal(wrong.status, 422);
+  assert.match(wrong.body.error, /missing/);
+  assert.ok(wrong.body.details.found.includes('day'));
+
+  assert.equal((await upload('not json')).status, 422);
+  assert.equal((await upload('[]')).status, 422);
+  assert.equal((await upload('[]', { 'Content-Type': 'image/png' })).status, 415);
+  const huge = await upload('x'.repeat(5 * 1024 * 1024 + 1));
+  assert.equal(huge.status, 413);
+});
+
+test('unknown datasets return 404 and uploads require POST', async () => {
+  const missing = await get('/api/meta?dataset=00000000-0000-0000-0000-000000000000');
+  assert.equal(missing.status, 404);
+  assert.match(missing.body.error, /Upload it again/);
+  assert.equal((await get('/api/datasets')).status, 405);
+});
+
 test('serves the page and refuses paths outside public/', async () => {
   const page = await get('/');
   assert.equal(page.status, 200);

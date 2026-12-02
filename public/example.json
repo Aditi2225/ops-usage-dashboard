@@ -1,0 +1,6 @@
+[
+  {"date": "2026-10-01", "service": "checkout", "region": "eu-west-1", "requests": 120000, "errors": 240, "p95_ms": 180, "cost_usd": 42.5},
+  {"date": "2026-10-01", "service": "search", "region": "us-east-1", "requests": 250000, "errors": 1500, "p95_ms": 220, "cost_usd": 110.0},
+  {"date": "2026-10-02", "service": "checkout", "region": "eu-west-1", "requests": 118500, "errors": 251, "p95_ms": 176, "cost_usd": 41.9},
+  {"date": "2026-10-02", "service": "search", "region": "us-east-1", "requests": 247300, "errors": 1490, "p95_ms": 231, "cost_usd": 108.7}
+]

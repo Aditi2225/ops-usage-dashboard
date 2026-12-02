@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { cleanRecords, isValidDate, loadUsageData, normalizeService } from '../src/data.js';
+import {
+  cleanRecords,
+  DataError,
+  datasetFromText,
+  isValidDate,
+  loadUsageData,
+  normalizeService,
+  parseUsageText,
+} from '../src/data.js';
 
 const DATA_FILE = fileURLToPath(new URL('../data/service-usage.json', import.meta.url));
 
@@ -30,7 +38,28 @@ test('normalizeService and isValidDate', () => {
 });
 
 test('rejects input that is not an array', () => {
-  assert.throws(() => cleanRecords({ rows: [] }), TypeError);
+  assert.throws(() => cleanRecords({ rows: [] }), DataError);
+});
+
+test('parseUsageText explains bad files instead of crashing', () => {
+  assert.throws(() => parseUsageText('', 'a.json'), /a\.json is empty/);
+  assert.throws(() => parseUsageText('hello', 'a.json'), (err) => err instanceof DataError && /not valid JSON/.test(err.message));
+  assert.throws(() => parseUsageText('{"x": 1}', 'a.json'), /must contain a JSON array/);
+  assert.equal(parseUsageText('﻿[{"a":1}]').length, 1, 'tolerates a byte-order mark');
+  assert.equal(parseUsageText('{"data": [{"a": 1}, {"a": 2}]}').length, 2, 'unwraps {"data": [...]}');
+});
+
+test('a file with the wrong field names is rejected with what is missing', () => {
+  const text = JSON.stringify([{ day: '2026-10-01', name: 'x', count: 5, errors: 1 }]);
+  assert.throws(
+    () => datasetFromText(text, 'w.json'),
+    (err) => err instanceof DataError && /missing date, service, requests, p95_ms, cost_usd/.test(err.message) && err.details.found.includes('day'),
+  );
+  // The server's own file may be empty: it starts and shows an empty state instead of crashing.
+  const empty = datasetFromText(text, 'w.json', { allowEmpty: true });
+  assert.equal(empty.records.length, 0);
+  assert.equal(empty.issues[0].type, 'no-usable-rows');
+  assert.throws(() => datasetFromText('[]', 'e.json'), /has no rows/);
 });
 
 test('clean data passes through untouched with no issues', () => {

@@ -28,6 +28,13 @@ export function errorRate(rows) {
   return req > 0 ? (sum(valid.map((r) => r.errors)) / req) * 100 : null;
 }
 
+/** Dollars per million requests, over rows whose cost is known. */
+export function costPerMillion(rows) {
+  const known = rows.filter((r) => r.cost_usd != null);
+  const req = sum(known.map((r) => r.requests));
+  return req > 0 ? (sum(known.map((r) => r.cost_usd)) / req) * 1e6 : null;
+}
+
 const ratio = (recent, base) => (recent != null && base != null && base > 0 ? recent / base : null);
 const pctChange = (curr, prev) => (curr != null && prev != null && prev !== 0 ? ((curr - prev) / prev) * 100 : null);
 
@@ -150,9 +157,7 @@ export function summarize(records, filters = {}) {
     });
     const daily = fullDaily.filter((d) => d.date >= dates[0]);
     const requests = sum(serviceRows.map((r) => r.requests));
-    const costRows = serviceRows.filter((r) => r.cost_usd != null);
-    const cost = sum(costRows.map((r) => r.cost_usd));
-    const costRequests = sum(costRows.map((r) => r.requests));
+    const cost = sum(serviceRows.map((r) => r.cost_usd));
     const recentRows = split ? historyByService.get(name).filter((r) => split.recent.includes(r.date)) : serviceRows;
     const assessment = assessService(fullDaily, split);
     return {
@@ -165,7 +170,7 @@ export function summarize(records, filters = {}) {
       p95Median: median(serviceRows.map((r) => r.p95_ms)),
       p95Recent: median(recentRows.map((r) => r.p95_ms)),
       cost,
-      costPerMillion: costRequests > 0 ? (cost / costRequests) * 1e6 : null,
+      costPerMillion: costPerMillion(serviceRows),
       status: assessment.status,
       signals: assessment.signals,
       trend: assessment.trend,
@@ -206,6 +211,7 @@ export function summarize(records, filters = {}) {
       ...kpi(dailyAvg((rs) => sum(rs.map((r) => r.cost_usd))), '$/day'),
       total: sum(rows.map((r) => r.cost_usd)),
     },
+    costPerMillion: kpi(costPerMillion, '$/1M req'),
   };
 
   const insights = services

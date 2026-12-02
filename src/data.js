@@ -8,6 +8,7 @@
 import { readFile } from 'node:fs/promises';
 
 const NUMERIC_FIELDS = ['requests', 'errors', 'p95_ms', 'cost_usd'];
+export const REQUIRED_FIELDS = ['date', 'service', 'requests', 'errors', 'p95_ms', 'cost_usd'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** "Payments-API " -> "payments-api", "Web Gateway" -> "web-gateway" */
@@ -67,7 +68,7 @@ const fmtDay = (iso) =>
  * @returns {{ records: object[], issues: object[], services: object[], dateRange: {min: string, max: string} }}
  */
 export function cleanRecords(raw) {
-  if (!Array.isArray(raw)) throw new TypeError('Usage data must be a JSON array of rows');
+  if (!Array.isArray(raw)) throw new DataError('Usage data must be a JSON array of rows.');
 
   const issues = [];
   const addIssue = (issue) => issues.push({ severity: 'warning', ...issue });
@@ -300,6 +301,20 @@ export function cleanRecords(raw) {
   const order = { warning: 0, info: 1 };
   issues.sort((a, b) => order[a.severity] - order[b.severity]);
 
+  if (raw.length > 0 && records.length === 0) {
+    const shape = describeShape(raw);
+    issues.unshift({
+      severity: 'warning',
+      type: 'no-usable-rows',
+      title: 'No usable rows in this file',
+      detail: shape.missing.length
+        ? `Missing field${shape.missing.length > 1 ? 's' : ''}: ${shape.missing.join(', ')}. Found: ${shape.found.join(', ') || 'nothing'}.`
+        : 'Every row had an invalid date, service name or request count.',
+      action: `Each row needs ${REQUIRED_FIELDS.join(', ')} (region is optional).`,
+      rows: [],
+    });
+  }
+
   return {
     records: records.map(({ _index, rawCost, ...r }) => ({ ...r, sourceRow: _index })),
     issues,
@@ -308,13 +323,79 @@ export function cleanRecords(raw) {
   };
 }
 
-export async function loadUsageData(filePath) {
-  const text = await readFile(filePath, 'utf8');
-  let raw;
-  try {
-    raw = JSON.parse(text);
-  } catch (err) {
-    throw new Error(`Could not parse ${filePath}: ${err.message}`);
+/** A problem with the input file that should be shown to a person, not logged as a crash. */
+export class DataError extends Error {
+  constructor(message, details = {}) {
+    super(message);
+    this.name = 'DataError';
+    this.details = details;
   }
-  return cleanRecords(raw);
+}
+
+/**
+ * Compare the fields a file actually has with the ones we need, so a rejected
+ * file can say *why* ("missing p95_ms; found latency_ms") instead of "no data".
+ */
+export function describeShape(rows) {
+  const found = new Set();
+  for (const r of rows.slice(0, 50)) {
+    if (r && typeof r === 'object' && !Array.isArray(r)) Object.keys(r).forEach((k) => found.add(k));
+  }
+  return {
+    expected: REQUIRED_FIELDS,
+    found: [...found].slice(0, 20),
+    missing: REQUIRED_FIELDS.filter((f) => !found.has(f)),
+  };
+}
+
+/**
+ * Parse file text into an array of rows. Accepts a top-level array, or an
+ * object wrapping one under a common key ({"data": [...]}, {"rows": [...]}, ...).
+ */
+export function parseUsageText(text, sourceName = 'file') {
+  const trimmed = String(text ?? '').replace(/^﻿/, '').trim();
+  if (!trimmed) throw new DataError(`${sourceName} is empty.`);
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (err) {
+    throw new DataError(`${sourceName} is not valid JSON (${err.message}).`);
+  }
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === 'object') {
+    for (const key of ['data', 'rows', 'records', 'items', 'usage']) {
+      if (Array.isArray(parsed[key])) return parsed[key];
+    }
+  }
+  throw new DataError(`${sourceName} must contain a JSON array of rows, like [{"date": "2026-10-01", ...}].`);
+}
+
+/**
+ * Parse and clean in one step, rejecting files with nothing usable in them.
+ * @param {{ allowEmpty?: boolean }} options allowEmpty keeps an empty dataset (used for the server's own file)
+ */
+export function datasetFromText(text, sourceName, { allowEmpty = false } = {}) {
+  const raw = parseUsageText(text, sourceName);
+  const data = cleanRecords(raw);
+  if (data.records.length === 0 && !allowEmpty) {
+    if (raw.length === 0) throw new DataError(`${sourceName} has no rows.`);
+    const shape = describeShape(raw);
+    throw new DataError(
+      shape.missing.length
+        ? `None of the ${raw.length} rows in ${sourceName} could be used: missing ${shape.missing.join(', ')}.`
+        : `None of the ${raw.length} rows in ${sourceName} could be used: dates, service names or request counts are invalid.`,
+      shape,
+    );
+  }
+  return data;
+}
+
+export async function loadUsageData(filePath) {
+  let text;
+  try {
+    text = await readFile(filePath, 'utf8');
+  } catch (err) {
+    throw new DataError(err.code === 'ENOENT' ? `Data file not found: ${filePath}` : `Could not read ${filePath}: ${err.message}`);
+  }
+  return datasetFromText(text, filePath, { allowEmpty: true });
 }

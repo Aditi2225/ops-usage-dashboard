@@ -7,20 +7,40 @@
   <title>Service Health</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
+  <!-- Applies the saved theme before first paint, so there is no light/dark flash. -->
+  <script src="/theme.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="page-header">
     <div class="wrap header-inner">
-      <div>
-        <h1>Service health</h1>
-        <p class="subtitle" id="subtitle">Loading usage data…</p>
+      <div class="brand">
+        <svg class="brand-mark" aria-hidden="true" viewBox="0 0 32 32" width="32" height="32"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M6 19h5l3-8 4 11 3-6h5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div>
+          <h1>Service health</h1>
+          <p class="subtitle"><span id="dataset-chip" class="dataset-chip"></span><span id="subtitle">Loading usage data…</span></p>
+        </div>
       </div>
-      <a class="notes-link" href="#data-notes" id="notes-link" hidden>
-        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 1.5 15 14H1L8 1.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v3.5M8 11.5v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-        <span id="notes-count"></span>
-      </a>
+      <div class="header-actions">
+        <a class="notes-link" href="#data-notes" id="notes-link" hidden>
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 1.5 15 14H1L8 1.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v3.5M8 11.5v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span id="notes-count"></span>
+        </a>
+        <button type="button" class="button-primary" id="upload-button" aria-keyshortcuts="u">
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="label">Upload JSON</span>
+        </button>
+        <input type="file" id="file-input" accept=".json,application/json" hidden>
+        <button type="button" class="icon-button" id="theme-toggle" aria-label="Switch to dark theme" aria-keyshortcuts="t">
+          <svg class="icon-moon" aria-hidden="true" viewBox="0 0 16 16" width="18" height="18"><path d="M13.5 9.6A5.8 5.8 0 0 1 6.4 2.5a5.8 5.8 0 1 0 7.1 7.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <svg class="icon-sun" aria-hidden="true" viewBox="0 0 16 16" width="18" height="18"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="button-quiet guide-button" id="guide-button" aria-keyshortcuts="g">
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4M8 11.4v.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          Guide
+        </button>
+      </div>
     </div>
   </header>
 
@@ -64,7 +84,28 @@
   <main id="main" class="wrap" aria-busy="true">
     <div class="banner banner-error" id="error" role="alert" hidden></div>
 
-    <section aria-labelledby="kpi-heading">
+    <section class="empty-state card" id="empty-state" hidden aria-labelledby="empty-heading">
+      <svg aria-hidden="true" viewBox="0 0 48 48" width="48" height="48"><rect x="8" y="6" width="32" height="36" rx="5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M16 18h16M16 25h16M16 32h9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+      <h2 id="empty-heading">No usable data yet</h2>
+      <p id="empty-reason">This file has no rows the dashboard can use.</p>
+      <p class="caption">Each row needs <code>date</code>, <code>service</code>, <code>requests</code>, <code>errors</code>, <code>p95_ms</code> and <code>cost_usd</code>; <code>region</code> is optional.</p>
+      <div class="empty-actions">
+        <button type="button" class="button-primary" data-action="upload">Upload a JSON file</button>
+        <a class="button-quiet" href="/example.json" download>Download example</a>
+      </div>
+    </section>
+
+    <section class="briefing card" id="briefing" aria-labelledby="briefing-heading">
+      <div class="briefing-ring" id="health-ring"></div>
+      <div class="briefing-body">
+        <p class="eyebrow" id="greeting">Good morning</p>
+        <h2 id="briefing-heading" class="briefing-headline">Loading your briefing…</h2>
+        <p class="briefing-text" id="briefing-text"></p>
+        <ul class="health-strip" id="health-strip" aria-label="Service status"></ul>
+      </div>
+    </section>
+
+    <section aria-labelledby="kpi-heading" class="section-tight">
       <h2 class="visually-hidden" id="kpi-heading">Key numbers</h2>
       <div class="kpis" id="kpis"></div>
       <p class="caption" id="comparison-note"></p>
@@ -81,13 +122,13 @@
       <div class="section-head">
         <div>
           <h2 id="trend-heading">Daily trend by service</h2>
-          <p class="caption">Each chart has its own scale from zero. Dashed line: baseline median. Shaded: recent window.</p>
+          <p class="caption">Each chart has its own scale from zero. Dashed line: baseline median. Shaded: last 7 days.</p>
         </div>
         <div class="segmented" role="radiogroup" aria-label="Metric" id="metric-switch">
-          <button type="button" role="radio" data-metric="p95">p95 latency</button>
-          <button type="button" role="radio" data-metric="errorRate">Error rate</button>
-          <button type="button" role="radio" data-metric="requests">Requests</button>
-          <button type="button" role="radio" data-metric="cost">Cost</button>
+          <button type="button" role="radio" data-metric="p95" aria-keyshortcuts="1">p95 latency</button>
+          <button type="button" role="radio" data-metric="errorRate" aria-keyshortcuts="2">Error rate</button>
+          <button type="button" role="radio" data-metric="requests" aria-keyshortcuts="3">Requests</button>
+          <button type="button" role="radio" data-metric="cost" aria-keyshortcuts="4">Cost</button>
         </div>
       </div>
       <div class="multiples" id="multiples"></div>
@@ -106,7 +147,7 @@
               <th scope="col" data-sort="status" class="text">Status</th>
               <th scope="col" data-sort="requests">Requests</th>
               <th scope="col" data-sort="errorRate">Error rate</th>
-              <th scope="col" data-sort="p95Recent">p95 (recent)</th>
+              <th scope="col" data-sort="p95Recent">p95 (last 7d)</th>
               <th scope="col" data-sort="cost">Cost</th>
               <th scope="col" data-sort="costPerMillion">Cost / 1M req</th>
             </tr>
@@ -125,7 +166,8 @@
         <div class="search">
           <label class="visually-hidden" for="search">Search records</label>
           <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          <input type="search" id="search" placeholder="Search service, region, date, flag" autocomplete="off">
+          <input type="search" id="search" placeholder="Search service, region, date, flag" autocomplete="off" aria-keyshortcuts="/">
+          <kbd class="search-kbd hide-touch" aria-hidden="true">/</kbd>
         </div>
       </div>
       <div class="table-scroll">
@@ -161,9 +203,35 @@
   </main>
 
   <footer class="wrap page-footer">
-    <p>A service is flagged when, compared with its own baseline, recent median p95 is ≥1.3× (critical ≥2×), error rate is ≥1.5× and at least 0.1 points higher (critical ≥2×), or daily cost is ≥1.3×.</p>
+    <p>A service is flagged when its last 7 days, compared with all earlier days, show median p95 ≥1.3× (critical ≥2×), error rate ≥1.5× and at least 0.1 points higher (critical ≥2×), or daily cost ≥1.3×.</p>
+    <p>Uploaded files stay in the server’s memory only, are never saved to disk, and are cleared on restart. <a href="/example.json" download>Example file format</a> · <button type="button" class="link-button" id="shortcuts-link">Keyboard shortcuts</button></p>
   </footer>
 
+  <div class="drop-overlay" id="drop-overlay" hidden>
+    <div class="drop-target">
+      <svg aria-hidden="true" viewBox="0 0 48 48" width="56" height="56"><path d="M24 32V10M15 19l9-9 9 9M8 30v6a4 4 0 0 0 4 4h24a4 4 0 0 0 4-4v-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <p>Drop a JSON file to analyse it</p>
+    </div>
+  </div>
+
+  <dialog id="shortcuts" aria-labelledby="shortcuts-heading">
+    <form method="dialog">
+      <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
+      <dl class="shortcut-list">
+        <dt><kbd>/</kbd></dt><dd>Search records</dd>
+        <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Switch chart metric</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Step through days on a focused chart</dd>
+        <dt><kbd>u</kbd></dt><dd>Upload a JSON file</dd>
+        <dt><kbd>t</kbd></dt><dd>Toggle light / dark theme</dd>
+        <dt><kbd>r</kbd></dt><dd>Reset filters</dd>
+        <dt><kbd>g</kbd></dt><dd>Start the guided tour</dd>
+        <dt><kbd>?</kbd></dt><dd>Show this list</dd>
+      </dl>
+      <button class="button-quiet" value="close">Close</button>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
   <div class="tooltip" id="tooltip" aria-hidden="true" hidden></div>
   <div class="visually-hidden" id="chart-live" aria-live="polite"></div>
   <script type="module" src="/app.js"></script>

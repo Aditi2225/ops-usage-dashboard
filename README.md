@@ -12,20 +12,34 @@ Requires Node.js 18.17 or newer. There are no dependencies, so there's nothing t
 
 ```bash
 npm start          # http://localhost:3000  (PORT=4000 npm start to change)
-npm test           # 24 tests: data cleaning, metrics, API
+npm test           # 29 tests: data cleaning, metrics, API, uploads
 ```
+
+To start with a different file: `DATA_FILE=path/to/usage.json npm start`. You can also upload files from the page (see below).
 
 ## What's on the page
 
 | Section | What it's for |
 |---|---|
+| **Morning briefing** | A plain-English summary, e.g. *"search has been getting slower and failing more often since Oct 21 (p95 4.4× normal, errors 3.6× normal). The other 7 services are normal."* A ring shows how many services are healthy, and a status pill for each service jumps to its chart. |
 | **Filters** | Period presets (7 / 14 days / all), a from–to date range, and a multi-select service filter. Every number on the page follows them, and the URL keeps them, so a view can be shared. |
-| **Key numbers** | Services needing attention, error rate, requests per day and spend, each with its change versus the previous 7 days. |
+| **Key numbers** | Error rate, requests per day, spend and cost per million requests, each with its change versus the previous 7 days. |
 | **Needs attention** | Flags found automatically, e.g. *search: p95 latency 4.4× vs baseline, 1,102 ms recently vs 253 ms before, rising since Oct 21*. "View chart" jumps to the evidence. |
 | **Daily trend by service** | One small chart per service (p95, error rate, requests or cost). The dashed line is the baseline median and the shaded band is the recent window. |
 | **Service comparison** | A sortable table of totals. On phones it becomes stacked cards. |
 | **Daily records** | The cleaned rows, newest first, with search across service, region, date and data flags (try `missing-p95`). |
 | **Data notes** | Every problem found in the source data and what was done about it. |
+| **Guide** | A 14-step tour that highlights each part of the page and explains what it's for. First-time visitors are offered it once. |
+| **Light / dark theme** | Follows the OS by default; the toggle remembers your choice on this device. |
+| **Keyboard** | `/` search · `1`–`4` metric · `u` upload · `t` theme · `g` guide · `r` reset · `?` all shortcuts. Charts can be read with ← → once focused. |
+
+## Upload your own data
+
+Use **Upload JSON** or drag a file onto the page. The file goes through the same cleaning and analysis as the sample, and the page switches to it. The file name appears in the header; select × to go back to the sample.
+
+- **Format:** an array of rows, as in [`public/example.json`](public/example.json). Each row needs `date`, `service`, `requests`, `errors`, `p95_ms` and `cost_usd`; `region` is optional. An object wrapping the array (`{"data": [...]}`) also works.
+- **Bad files get a reason, not a crash:** invalid JSON, an empty array, or rows with the wrong field names are rejected with a message such as *"missing date, service… Fields found: day, name, count."* Files are limited to 5 MB.
+- **Privacy:** uploads are kept in server memory only, never written to disk, and reachable only through a random ID in the URL. The 20 most recent are kept, and all are cleared on restart.
 
 ## Rough edges in the data and how they're handled
 
@@ -71,7 +85,7 @@ data/service-usage.json   source data, unmodified
 src/data.js               loading and cleaning: every fix becomes an "issue"
 src/metrics.js            aggregation, baseline/recent comparison, flags
 src/server.js             API + static files
-public/                   index.html, styles.css, app.js
+public/                   index.html, styles.css, app.js (UI, guide), theme.js, example.json
 test/                     node:test suites
 ```
 
@@ -82,8 +96,14 @@ test/                     node:test suites
 | `GET /api/meta` | services, date range, data-quality notes |
 | `GET /api/summary?services=a,b&from=YYYY-MM-DD&to=YYYY-MM-DD` | key numbers, per-service stats and daily series, insights |
 | `GET /api/records?services=&from=&to=&q=&limit=&offset=` | cleaned rows with flags, newest first |
+| `POST /api/datasets` (body: the JSON file, optional `X-File-Name` header) | `201` with `{ id, name, recordCount, … }` |
 
-Bad parameters return `400` with a readable message, for example an unknown service, an invalid date, or `from` after `to`.
+Every `GET` takes `dataset=<id>` to read an uploaded file instead of the sample. Errors return JSON with a readable message:
+- `400`: bad filter, for example an unknown service, an invalid date, or `from` after `to`
+- `404`: the uploaded file is gone, for example after a restart
+- `413`: the file is over 5 MB
+- `415`: the file isn't JSON
+- `422`: no usable rows, with the expected and found fields
 
 ## What I'd change with more time
 

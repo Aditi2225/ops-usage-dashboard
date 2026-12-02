@@ -1,0 +1,14 @@
+{
+  "name": "ops-usage-dashboard",
+  "version": "1.0.0",
+  "description": "Morning service-health dashboard for 30 days of usage data across eight services.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}

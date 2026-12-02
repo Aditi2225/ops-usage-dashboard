@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Service Health</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="page-header">
+    <div class="wrap header-inner">
+      <div>
+        <h1>Service health</h1>
+        <p class="subtitle" id="subtitle">Loading usage data…</p>
+      </div>
+      <a class="notes-link" href="#data-notes" id="notes-link" hidden>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 1.5 15 14H1L8 1.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v3.5M8 11.5v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span id="notes-count"></span>
+      </a>
+    </div>
+  </header>
+
+  <form class="filters" id="filters" aria-label="Filters">
+    <div class="wrap filters-inner">
+      <fieldset class="field">
+        <legend class="field-label">Period</legend>
+        <div class="segmented" role="group" aria-label="Quick period">
+          <button type="button" data-preset="7">7 days</button>
+          <button type="button" data-preset="14">14 days</button>
+          <button type="button" data-preset="all">All</button>
+        </div>
+      </fieldset>
+      <div class="field date-fields">
+        <label class="field-label" for="from">From</label>
+        <input type="date" id="from" name="from" required>
+      </div>
+      <div class="field date-fields">
+        <label class="field-label" for="to">To</label>
+        <input type="date" id="to" name="to" required>
+      </div>
+      <div class="field service-field">
+        <span class="field-label" id="services-label">Services</span>
+        <details class="dropdown" id="service-dropdown">
+          <summary aria-labelledby="services-label services-summary"><span id="services-summary">All services</span>
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </summary>
+          <div class="dropdown-panel">
+            <div class="dropdown-actions">
+              <button type="button" class="link-button" id="services-all">Select all</button>
+              <button type="button" class="link-button" id="services-none">Clear</button>
+            </div>
+            <div id="service-options" class="service-options"></div>
+          </div>
+        </details>
+      </div>
+      <button type="button" class="button-quiet" id="reset">Reset</button>
+    </div>
+  </form>
+
+  <main id="main" class="wrap" aria-busy="true">
+    <div class="banner banner-error" id="error" role="alert" hidden></div>
+
+    <section aria-labelledby="kpi-heading">
+      <h2 class="visually-hidden" id="kpi-heading">Key numbers</h2>
+      <div class="kpis" id="kpis"></div>
+      <p class="caption" id="comparison-note"></p>
+    </section>
+
+    <section class="card" aria-labelledby="attention-heading">
+      <div class="card-head">
+        <h2 id="attention-heading">Needs attention</h2>
+      </div>
+      <ul class="insights" id="insights"></ul>
+    </section>
+
+    <section aria-labelledby="trend-heading" class="section">
+      <div class="section-head">
+        <div>
+          <h2 id="trend-heading">Daily trend by service</h2>
+          <p class="caption">Each chart has its own scale from zero. Dashed line: baseline median. Shaded: recent window.</p>
+        </div>
+        <div class="segmented" role="radiogroup" aria-label="Metric" id="metric-switch">
+          <button type="button" role="radio" data-metric="p95">p95 latency</button>
+          <button type="button" role="radio" data-metric="errorRate">Error rate</button>
+          <button type="button" role="radio" data-metric="requests">Requests</button>
+          <button type="button" role="radio" data-metric="cost">Cost</button>
+        </div>
+      </div>
+      <div class="multiples" id="multiples"></div>
+    </section>
+
+    <section class="card" aria-labelledby="table-heading">
+      <div class="card-head">
+        <h2 id="table-heading">Service comparison</h2>
+        <p class="caption">Totals for the selected period. Select a column to sort.</p>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table service-table" id="service-table">
+          <thead>
+            <tr>
+              <th scope="col" data-sort="service" class="text">Service</th>
+              <th scope="col" data-sort="status" class="text">Status</th>
+              <th scope="col" data-sort="requests">Requests</th>
+              <th scope="col" data-sort="errorRate">Error rate</th>
+              <th scope="col" data-sort="p95Recent">p95 (recent)</th>
+              <th scope="col" data-sort="cost">Cost</th>
+              <th scope="col" data-sort="costPerMillion">Cost / 1M req</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="records-heading">
+      <div class="card-head records-head">
+        <div>
+          <h2 id="records-heading">Daily records</h2>
+          <p class="caption" id="records-count" aria-live="polite"></p>
+        </div>
+        <div class="search">
+          <label class="visually-hidden" for="search">Search records</label>
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <input type="search" id="search" placeholder="Search service, region, date, flag" autocomplete="off">
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table records-table" id="records-table">
+          <thead>
+            <tr>
+              <th scope="col" class="text">Date</th>
+              <th scope="col" class="text">Service</th>
+              <th scope="col" class="text hide-sm">Region</th>
+              <th scope="col">Requests</th>
+              <th scope="col">Errors</th>
+              <th scope="col">Error rate</th>
+              <th scope="col">p95</th>
+              <th scope="col">Cost</th>
+              <th scope="col" class="text">Notes</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="table-foot">
+        <button type="button" class="button-quiet" id="more" hidden>Show more</button>
+      </div>
+    </section>
+
+    <section class="card" id="data-notes" aria-labelledby="notes-heading" tabindex="-1">
+      <div class="card-head">
+        <h2 id="notes-heading">Data notes</h2>
+        <p class="caption">What was wrong with the source data and how each number above handles it.</p>
+      </div>
+      <ul class="notes" id="notes"></ul>
+    </section>
+  </main>
+
+  <footer class="wrap page-footer">
+    <p>A service is flagged when, compared with its own baseline, recent median p95 is ≥1.3× (critical ≥2×), error rate is ≥1.5× and at least 0.1 points higher (critical ≥2×), or daily cost is ≥1.3×.</p>
+  </footer>
+
+  <div class="tooltip" id="tooltip" aria-hidden="true" hidden></div>
+  <div class="visually-hidden" id="chart-live" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

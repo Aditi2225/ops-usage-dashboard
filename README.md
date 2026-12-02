@@ -1,6 +1,6 @@
 # Service health dashboard
 
-**Live demo:** _link coming after deploy_ · **[Watch the 23-second demo video](docs/demo.mp4)**
+**Live demo:** https://ops-usage-dashboard.onrender.com (free hosting: the first visit after a quiet spell takes about 30–60 s to wake up) · **[Watch the 23-second demo video](docs/demo.mp4)**
 
 [![Demo video: the morning briefing shows "search needs attention"](docs/demo.jpg)](docs/demo.mp4)
 
